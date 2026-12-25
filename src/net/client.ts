@@ -115,6 +115,8 @@ export function clearSession() {
 }
 
 export function wsUrl() {
+  const configured = import.meta.env.VITE_WS_URL as string | undefined;
+  if (configured) return configured;
   const protocol = location.protocol === "https:" ? "wss" : "ws";
   return `${protocol}://${location.host}/ws`;
 }

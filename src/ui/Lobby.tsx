@@ -1,87 +1,100 @@
-import { motion } from "framer-motion";
 import type { LobbyView } from "../net/client";
-import { avatarFor } from "./avatars";
-import { BottomNav, TopBar } from "./Shell";
+import { avatarFor, type AvatarId } from "./avatars";
+import { Icon } from "./Icon";
 
 type Props = {
   view: LobbyView;
+  avatar: AvatarId;
+  portrait: boolean;
   error: string | null;
-  onFaster: (faster: boolean) => void;
   onStart: () => void;
   onLeave: () => void;
-  onGuide: () => void;
+  onCopy: () => void;
+  onSettings: () => void;
 };
 
-export function Lobby({ view, error, onFaster, onStart, onLeave, onGuide }: Props) {
+export function Lobby({ view, avatar, portrait, error, onStart, onLeave, onCopy, onSettings }: Props) {
   const host = view.you === view.hostId;
+  const seats = Array.from({ length: 5 }, (_, index) => view.players[index] ?? null);
+
   return (
-    <motion.div
-      className="app-frame with-nav"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -8 }}
-    >
-      <TopBar />
-      <main className="page">
-        <section className="hero">
-          <p className="muted">Share this code</p>
-          <motion.p
-            className="room-code"
-            data-testid="room-code"
-            initial={{ letterSpacing: "0.4em", opacity: 0 }}
-            animate={{ letterSpacing: "0.16em", opacity: 1 }}
-          >
-            {view.code}
-          </motion.p>
-          <ul className="people">
-            {view.players.map((player, index) => (
-              <motion.li
-                key={player.id}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.05 }}
-              >
-                <span className="person">
-                  <img className="avatar sm" src={avatarFor(player.id)} alt="" />
-                  <span>
-                    {player.name}
-                    {player.id === view.hostId ? " · host" : ""}
-                    {player.id === view.you ? " · you" : ""}
-                  </span>
-                </span>
-                <span className="muted">{player.connected ? "ready" : "away"}</span>
-              </motion.li>
-            ))}
-          </ul>
-          {host ? (
-            <>
-              <label className="toggle">
-                <input
-                  type="checkbox"
-                  checked={view.fasterGame}
-                  onChange={(event) => onFaster(event.target.checked)}
-                />
-                Faster game
-              </label>
-              <motion.button
-                className="btn primary"
-                onClick={onStart}
-                disabled={view.players.length < 2}
-                whileTap={view.players.length >= 2 ? { scale: 0.97 } : undefined}
-              >
-                Start game
-              </motion.button>
-            </>
+    <section className={`lobby-screen ${portrait ? "portrait" : ""}`}>
+      <div className="lobby-top">
+        <button className="back-link" type="button" onClick={onLeave}>
+          <Icon name="arrow_back" /> {portrait ? "" : "Leave"}
+        </button>
+        {portrait ? (
+          <span className="wordmark">
+            BOOM<span>KITTY</span>
+          </span>
+        ) : (
+          <div className="room-code-block">
+            <span className="label">Room code</span>
+            <div className="room-code-row">
+              <div className="room-code">{view.code}</div>
+              <button className="icon-btn boxed" type="button" aria-label="Copy room code" onClick={onCopy}>
+                <Icon name="content_copy" />
+              </button>
+            </div>
+          </div>
+        )}
+        <div className="hud-tools">
+          <button className="icon-btn" type="button" aria-label="Settings" onClick={onSettings}>
+            <Icon name="settings" />
+          </button>
+        </div>
+      </div>
+      {portrait ? (
+        <div className="room-code-block portrait-code">
+          <span className="label">Room code</span>
+          <div className="room-code-row">
+            <div className="room-code">{view.code}</div>
+            <button className="icon-btn boxed" type="button" aria-label="Copy room code" onClick={onCopy}>
+              <Icon name="content_copy" />
+            </button>
+          </div>
+        </div>
+      ) : null}
+      <div className="lobby-table" />
+      <div className="seat-row">
+        {seats.map((player, index) =>
+          player ? (
+            <div className={`seat ${player.id === view.you ? "you" : ""}`} key={player.id}>
+              <img className="avatar" src={avatarFor(player.id, view.you, avatar, view.players.map((seat) => seat.id))} alt="" />
+              <strong>
+                <i className="ready-dot" />
+                {player.name}
+              </strong>
+              <small className={player.id === view.hostId ? "host" : ""}>
+                {!player.connected ? "AWAY" : player.id === view.hostId ? "HOST" : "READY"}
+              </small>
+            </div>
           ) : (
-            <p className="lede">Waiting for the host to start.</p>
-          )}
-          <motion.button className="btn secondary" onClick={onLeave} whileTap={{ scale: 0.97 }}>
-            Leave game
-          </motion.button>
-          {error ? <p className="error">{error}</p> : null}
-        </section>
-      </main>
-      <BottomNav active="lobby" onLobby={() => undefined} onCards={onGuide} />
-    </motion.div>
+            <div className="seat empty" key={`empty-${index}`}>
+              <div className="empty-seat">
+                <Icon name="person_add" />
+              </div>
+              <span className="muted">{portrait ? "OPEN SEAT" : "Waiting for player"}</span>
+            </div>
+          ),
+        )}
+      </div>
+      <div className="lobby-bottom">
+        <div className="meta">
+          <div>
+            {view.players.length} / 5 PLAYERS
+          </div>
+          <div className={portrait ? "faster-chip" : ""}>Faster Game: {view.fasterGame ? "ON" : "OFF"}</div>
+        </div>
+        {host ? (
+          <button className="btn primary" disabled={view.players.length < 2} onClick={onStart}>
+            Start Game <Icon name="play_arrow" />
+          </button>
+        ) : (
+          <span className="muted">Waiting for host</span>
+        )}
+      </div>
+      {error ? <p className="error-toast">{error}</p> : null}
+    </section>
   );
 }
