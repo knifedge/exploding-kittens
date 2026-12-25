@@ -25,3 +25,4 @@ server/target
 *.sln
 *.sw?
 stitch_boomkitty_3d_card_game/*
+.vercel
