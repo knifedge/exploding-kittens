@@ -103,8 +103,17 @@ async fn handle_socket(socket: WebSocket, state: AppState) {
     };
     if let Some(client) = departed {
         if let (Some(code), Some(player_id)) = (client.room, client.player_id) {
-            state.rooms.lock().await.disconnect(&code, &player_id);
-            broadcast(&state, &code).await;
+            let still_seated = {
+                let clients = state.clients.lock().await;
+                clients.values().any(|other| {
+                    other.room.as_deref() == Some(code.as_str())
+                        && other.player_id.as_deref() == Some(player_id.as_str())
+                })
+            };
+            if !still_seated {
+                state.rooms.lock().await.disconnect(&code, &player_id);
+                broadcast(&state, &code).await;
+            }
         }
     }
     writer.abort();
@@ -132,6 +141,12 @@ async fn handle_text(state: &AppState, client_id: &str, text: &str) -> Result<()
             bind(state, client_id, &joined.code, &joined.player_id).await;
             send_welcome(state, client_id, &joined).await?;
             broadcast(state, &joined.code).await;
+        }
+        ClientMessage::Leave => {
+            let (code, player_id) = identity(state, client_id).await?;
+            unbind(state, client_id).await;
+            state.rooms.lock().await.leave(&code, &player_id)?;
+            broadcast(state, &code).await;
         }
         other => {
             let (code, player_id) = identity(state, client_id).await?;
@@ -168,7 +183,8 @@ async fn handle_text(state: &AppState, client_id: &str, text: &str) -> Result<()
                     ClientMessage::AckPeek => rooms.act(&code, &player_id, GameAction::AckPeek)?,
                     ClientMessage::Create { .. }
                     | ClientMessage::Join { .. }
-                    | ClientMessage::Reconnect { .. } => {}
+                    | ClientMessage::Reconnect { .. }
+                    | ClientMessage::Leave => {}
                 }
             }
             broadcast(state, &code).await;
@@ -182,6 +198,14 @@ async fn bind(state: &AppState, client_id: &str, code: &str, player_id: &str) {
     if let Some(client) = clients.get_mut(client_id) {
         client.room = Some(code.to_string());
         client.player_id = Some(player_id.to_string());
+    }
+}
+
+async fn unbind(state: &AppState, client_id: &str) {
+    let mut clients = state.clients.lock().await;
+    if let Some(client) = clients.get_mut(client_id) {
+        client.room = None;
+        client.player_id = None;
     }
 }
 

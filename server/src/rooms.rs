@@ -176,6 +176,29 @@ impl Rooms {
         }
     }
 
+    pub fn leave(&mut self, code: &str, player_id: &str) -> Result<(), String> {
+        let empty = {
+            let room = self.room_mut(code)?;
+            if room.seat(player_id).is_none() {
+                return Err("You are not in that game.".into());
+            }
+            if let Some(game) = &mut room.game {
+                game.forfeit(player_id)?;
+            }
+            room.seats.retain(|seat| seat.id != player_id);
+            if room.host_id == player_id {
+                if let Some(next) = room.seats.first() {
+                    room.host_id = next.id.clone();
+                }
+            }
+            room.seats.is_empty()
+        };
+        if empty {
+            self.rooms.remove(code);
+        }
+        Ok(())
+    }
+
     pub fn set_faster(&mut self, code: &str, player_id: &str, faster: bool) -> Result<(), String> {
         let room = self.room_mut(code)?;
         if room.host_id != player_id {
@@ -279,5 +302,56 @@ pub fn parse_named(value: Option<String>) -> Result<Option<CardKind>, String> {
             .map(Some)
             .ok_or_else(|| "Unknown card name.".into()),
         None => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reconnect_restores_a_lobby_seat() {
+        let mut rooms = Rooms::default();
+        let host = rooms.create("Ada").unwrap();
+        rooms.disconnect(&host.code, &host.player_id);
+        let restored = rooms.reconnect(&host.code, &host.token).unwrap();
+        assert_eq!(restored.player_id, host.player_id);
+        let view = rooms.view(&host.code, &host.player_id).unwrap();
+        assert_eq!(view["status"], "lobby");
+        assert_eq!(view["players"][0]["connected"], true);
+    }
+
+    #[test]
+    fn leave_lobby_transfers_host_and_blocks_reconnect() {
+        let mut rooms = Rooms::default();
+        let host = rooms.create("Ada").unwrap();
+        let guest = rooms.join(&host.code, "Bea").unwrap();
+        rooms.leave(&host.code, &host.player_id).unwrap();
+        let view = rooms.view(&host.code, &guest.player_id).unwrap();
+        assert_eq!(view["hostId"], guest.player_id);
+        assert_eq!(view["players"].as_array().unwrap().len(), 1);
+        assert!(rooms.reconnect(&host.code, &host.token).is_err());
+    }
+
+    #[test]
+    fn leave_last_lobby_seat_deletes_the_room() {
+        let mut rooms = Rooms::default();
+        let host = rooms.create("Ada").unwrap();
+        rooms.leave(&host.code, &host.player_id).unwrap();
+        assert!(rooms.view(&host.code, &host.player_id).is_err());
+        assert!(rooms.reconnect(&host.code, &host.token).is_err());
+    }
+
+    #[test]
+    fn leave_during_game_lets_the_other_player_win() {
+        let mut rooms = Rooms::default();
+        let host = rooms.create("Ada").unwrap();
+        let guest = rooms.join(&host.code, "Bea").unwrap();
+        rooms.start(&host.code, &host.player_id).unwrap();
+        rooms.leave(&host.code, &guest.player_id).unwrap();
+        let view = rooms.view(&host.code, &host.player_id).unwrap();
+        assert_eq!(view["status"], "gameOver");
+        assert_eq!(view["winnerName"], "Ada");
+        assert!(rooms.reconnect(&host.code, &guest.token).is_err());
     }
 }

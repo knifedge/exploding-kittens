@@ -11,6 +11,7 @@
     "test": "cargo test --manifest-path server/Cargo.toml"
   },
   "dependencies": {
+    "framer-motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

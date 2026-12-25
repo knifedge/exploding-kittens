@@ -51,6 +51,7 @@ export type GameView = {
   currentPlayerId: string;
   turnsRemaining: number;
   drawCount: number;
+  discardTop: CardKind | null;
   discardTitle: string | null;
   players: PublicPlayer[];
   hand: CardView[];
@@ -58,6 +59,7 @@ export type GameView = {
   peek: CardKind[] | null;
   notice: string | null;
   lastDrawn: CardKind | null;
+  lastDrawnId: number | null;
   log: string[];
   winnerName: string | null;
   yourTurn: boolean;
@@ -69,22 +71,47 @@ const SESSION = "ek-session";
 
 export type Session = { code: string; token: string; playerId: string };
 
+function readStoredSession(): string | null {
+  try {
+    return localStorage.getItem(SESSION) ?? sessionStorage.getItem(SESSION);
+  } catch {
+    return null;
+  }
+}
+
 export function loadSession(): Session | null {
-  const raw = sessionStorage.getItem(SESSION);
+  const raw = readStoredSession();
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as Session;
+    const session = JSON.parse(raw) as Session;
+    if (!session?.code || !session?.token || !session?.playerId) return null;
+    saveSession(session);
+    try {
+      sessionStorage.removeItem(SESSION);
+    } catch {
+      // Ignore storage access errors while migrating an older tab session.
+    }
+    return session;
   } catch {
     return null;
   }
 }
 
 export function saveSession(session: Session) {
-  sessionStorage.setItem(SESSION, JSON.stringify(session));
+  try {
+    localStorage.setItem(SESSION, JSON.stringify(session));
+  } catch {
+    // Private browsing can block storage; the in-memory game still works.
+  }
 }
 
 export function clearSession() {
-  sessionStorage.removeItem(SESSION);
+  try {
+    localStorage.removeItem(SESSION);
+    sessionStorage.removeItem(SESSION);
+  } catch {
+    // Ignore storage access errors when leaving a game.
+  }
 }
 
 export function wsUrl() {

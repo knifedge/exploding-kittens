@@ -49,6 +49,7 @@ pub struct PlayerView {
     pub peek: Option<Vec<CardKind>>,
     pub notice: Option<String>,
     pub last_drawn: Option<CardKind>,
+    pub last_drawn_id: Option<u32>,
     pub log: Vec<String>,
     pub winner_name: Option<String>,
     pub your_turn: bool,
@@ -88,6 +89,11 @@ pub fn view_for(game: &Game, viewer: &str) -> PlayerView {
     } else {
         None
     };
+    let last_drawn_id = if game.last_draw_owner.as_deref() == Some(viewer) {
+        game.last_draw_id
+    } else {
+        None
+    };
     let winner_name = game.winner.as_ref().map(|id| {
         game.players
             .iter()
@@ -121,6 +127,7 @@ pub fn view_for(game: &Game, viewer: &str) -> PlayerView {
         peek,
         notice,
         last_drawn,
+        last_drawn_id,
         log: game.log.clone(),
         winner_name,
         your_turn: game.current == viewer && game.players.iter().any(|p| p.id == viewer && p.alive),
@@ -175,7 +182,7 @@ fn prompt_for(game: &Game, viewer: &str) -> Option<Prompt> {
         Phase::DefuseInsert => Some(Prompt::Wait {
             message: "A player is putting the kitten back.".into(),
         }),
-        Phase::SeeFuture if viewer == game.current => Some(Prompt::SeeFuture),
+        Phase::SeeFuture if game.peek_owner.as_deref() == Some(viewer) => Some(Prompt::SeeFuture),
         Phase::SeeFuture => Some(Prompt::Wait {
             message: "A player is looking at the top cards.".into(),
         }),

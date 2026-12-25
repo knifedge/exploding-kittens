@@ -79,6 +79,7 @@ pub struct Game {
     pub notice: Option<String>,
     pub last_draw_owner: Option<String>,
     pub last_draw: Option<CardKind>,
+    pub last_draw_id: Option<u32>,
     pub log: Vec<String>,
     pub winner: Option<String>,
     pub rng: StdRng,
@@ -114,6 +115,7 @@ impl Game {
         if self.last_draw_owner.as_deref() == Some(player_id) {
             self.last_draw_owner = None;
             self.last_draw = None;
+            self.last_draw_id = None;
         }
     }
 
@@ -247,6 +249,7 @@ impl Game {
         self.player_mut(player_id)?.hand.push(card.clone());
         self.last_draw_owner = Some(player_id.to_string());
         self.last_draw = Some(card.kind);
+        self.last_draw_id = Some(card.id);
         self.log
             .push(format!("{} drew a card.", self.name_of(player_id)));
         self.end_one_turn();
@@ -640,6 +643,100 @@ impl Game {
         if let Some(player) = self.players.iter_mut().find(|player| player.id == player_id) {
             player.connected = connected;
         }
+    }
+
+    pub fn forfeit(&mut self, player_id: &str) -> Result<(), String> {
+        if self.phase == Phase::GameOver {
+            self.set_connected(player_id, false);
+            return Ok(());
+        }
+        if !self.player(player_id)?.alive {
+            self.set_connected(player_id, false);
+            return Ok(());
+        }
+
+        let name = self.name_of(player_id);
+        let was_current = self.current == player_id;
+        self.awaiting.retain(|id| id != player_id);
+
+        if self.peek_owner.as_deref() == Some(player_id) {
+            self.peek_owner = None;
+            self.peek.clear();
+        }
+        if self.favor_target.as_deref() == Some(player_id) {
+            self.favor_target = None;
+            if !was_current {
+                self.phase = Phase::Play;
+            }
+        }
+
+        if was_current && self.phase == Phase::DefuseInsert {
+            if let Some(kitten) = self.drawn_kitten.take() {
+                let index = if self.draw.is_empty() {
+                    0
+                } else {
+                    self.rng.gen_range(0..=self.draw.len())
+                };
+                self.draw.insert(index, kitten);
+            }
+        }
+
+        let held_kitten = if was_current && self.phase == Phase::Defuse {
+            self.drawn_kitten.take()
+        } else {
+            None
+        };
+
+        if let Ok(player) = self.player_mut(player_id) {
+            player.alive = false;
+            player.connected = false;
+            player.exploded_kitten = held_kitten;
+            player.out_of_play.append(&mut player.hand);
+        }
+        self.log.push(format!("{name} left the game."));
+
+        if was_current {
+            self.pending = None;
+            self.awaiting.clear();
+            self.nope_count = 0;
+            self.favor_target = None;
+            self.peek_owner = None;
+            self.peek.clear();
+            self.drawn_kitten = None;
+        } else if self.phase == Phase::Nope && self.awaiting.is_empty() {
+            self.finish_nope()?;
+        } else if self.phase == Phase::SeeFuture && self.peek_owner.is_none() {
+            self.phase = Phase::Play;
+        }
+
+        let living: Vec<String> = self
+            .players
+            .iter()
+            .filter(|player| player.alive)
+            .map(|player| player.id.clone())
+            .collect();
+        if living.is_empty() {
+            self.phase = Phase::GameOver;
+            return Ok(());
+        }
+        if living.len() == 1 {
+            self.winner = Some(living[0].clone());
+            self.phase = Phase::GameOver;
+            self.pending = None;
+            self.awaiting.clear();
+            self.favor_target = None;
+            self.log
+                .push(format!("{} wins.", self.name_of(&living[0])));
+            return Ok(());
+        }
+        if was_current || !self.players.iter().any(|player| player.id == self.current && player.alive)
+        {
+            self.current = self.next_living(player_id);
+            self.turns_remaining = 1;
+            self.under_attack = false;
+            self.phase = Phase::Play;
+        }
+        Ok(())
     }
 }
 

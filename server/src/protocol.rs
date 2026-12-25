@@ -9,16 +9,21 @@ pub enum ClientMessage {
     Create { name: String },
     Join { code: String, name: String },
     Reconnect { code: String, token: String },
+    Leave,
     SetFaster { faster: bool },
     Start,
+    #[serde(rename_all = "camelCase")]
     Play {
         card_ids: Vec<u32>,
+        #[serde(default)]
         target_id: Option<String>,
+        #[serde(default)]
         named: Option<String>,
     },
     Draw,
     Nope,
     PassNope,
+    #[serde(rename_all = "camelCase")]
     FavorGive { card_id: u32 },
     Defuse,
     Insert { index: usize },
@@ -39,6 +44,7 @@ impl ClientMessage {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 pub enum ServerMessage {
+    #[serde(rename_all = "camelCase")]
     Welcome {
         player_id: String,
         token: String,

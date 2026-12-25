@@ -1,9 +1,15 @@
-import { StrictMode } from 'react'
-import { createRoot } from 'react-dom/client'
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { MotionConfig } from "framer-motion";
 import App from "./App.tsx";
+import { bindVisualViewport } from "./ui/viewport";
 
-createRoot(document.getElementById('root')!).render(
+bindVisualViewport();
+
+createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <MotionConfig reducedMotion="user">
+      <App />
+    </MotionConfig>
   </StrictMode>,
-)
+);

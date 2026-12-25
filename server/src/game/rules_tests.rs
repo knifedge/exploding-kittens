@@ -342,6 +342,70 @@ fn five_different_cards_are_rejected() {
 }
 
 #[test]
+fn see_the_future_shows_top_three_only_to_the_player() {
+    let mut game = game(2);
+    clear_nopes(&mut game);
+    let top: Vec<_> = game.draw.iter().take(3).map(|card| card.kind).collect();
+    let id = give(&mut game, "p0", CardKind::SeeTheFuture);
+    game.apply(
+        "p0",
+        GameAction::Play {
+            card_ids: vec![id],
+            target: None,
+            named: None,
+        },
+    )
+    .unwrap();
+    pass_all(&mut game);
+    assert_eq!(game.phase, Phase::SeeFuture);
+    let owner = view_for(&game, "p0");
+    let other = view_for(&game, "p1");
+    assert_eq!(owner.peek.as_ref(), Some(&top));
+    assert!(other.peek.is_none());
+    let owner_json = serde_json::to_value(&owner).unwrap();
+    let other_json = serde_json::to_value(&other).unwrap();
+    assert_eq!(owner_json["prompt"]["type"], "seeFuture");
+    assert_eq!(other_json["prompt"]["type"], "wait");
+    assert_eq!(owner_json["peek"].as_array().map(|cards| cards.len()), Some(3));
+}
+
+#[test]
+fn forfeit_on_current_turn_advances_or_ends_the_game() {
+    let mut two = game(2);
+    two.forfeit("p0").unwrap();
+    assert!(!two.players[0].alive);
+    assert_eq!(two.winner.as_deref(), Some("p1"));
+    assert_eq!(two.phase, Phase::GameOver);
+
+    let mut three = game(3);
+    three.forfeit("p0").unwrap();
+    assert!(!three.players[0].alive);
+    assert_eq!(three.current, "p1");
+    assert_eq!(three.phase, Phase::Play);
+    assert!(three.winner.is_none());
+}
+
+#[test]
+fn last_drawn_id_is_private_to_the_drawer() {
+    let mut game = game(2);
+    game.draw.insert(
+        0,
+        Card {
+            id: 910,
+            kind: CardKind::Skip,
+        },
+    );
+    game.apply("p0", GameAction::Draw).unwrap();
+    let owner = view_for(&game, "p0");
+    let other = view_for(&game, "p1");
+    assert_eq!(owner.last_drawn, Some(CardKind::Skip));
+    assert_eq!(owner.last_drawn_id, Some(910));
+    assert!(owner.hand.iter().any(|card| card.id == 910));
+    assert!(other.last_drawn.is_none());
+    assert!(other.last_drawn_id.is_none());
+}
+
+#[test]
 fn views_hide_other_hands_and_draw_order() {
     let game = game(2);
     let view = view_for(&game, "p0");

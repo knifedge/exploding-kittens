@@ -90,6 +90,7 @@ pub fn start_game(player_ids: &[(String, String)], faster: bool, seed: u64) -> R
         notice: None,
         last_draw_owner: None,
         last_draw: None,
+        last_draw_id: None,
         log: vec!["The game started.".into()],
         winner: None,
         rng,
